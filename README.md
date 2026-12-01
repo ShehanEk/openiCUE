@@ -97,6 +97,25 @@ Then:
 
 To uninstall, use **Settings → Apps** in Windows. This removes openiCUE, its logon task and its settings.
 
+## Before you use it
+
+Corsair only supports its own iCUE software. openiCUE is an independent alternative, so read this first.
+
+**Use one RGB app at a time.** The RAM's lighting controllers share a bus with other software. If two RGB apps write to them at once, the lighting can freeze. Before using openiCUE, fully quit, and turn off at startup:
+
+- iCUE
+- SignalRGB and OpenRGB
+- Your motherboard's RGB app, such as Armoury Crate, RGB Fusion or Mystic Light
+
+openiCUE takes the shared system bus lock before every transfer, so tools that also take it, such as HWiNFO, can keep running. It only sends standard lighting commands and never changes the memory's firmware.
+
+**If the lighting freezes:**
+
+1. Shut Windows down fully: hold **Shift** while you click **Shut down**. A normal shutdown with Fast Startup on, or a restart, can keep the controllers in their frozen state.
+2. Switch the PC off at the power supply for about 10 seconds, then start it again.
+3. Open openiCUE and apply your effect again.
+4. If it's still stuck, update the memory's firmware with iCUE, then uninstall iCUE again.
+
 ## How it works
 
 ```
