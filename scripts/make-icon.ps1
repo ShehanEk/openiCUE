@@ -95,11 +95,6 @@ $w.Flush()
 [System.IO.File]::WriteAllBytes((Join-Path $assets 'openicue.ico'), $out.ToArray())
 [System.IO.File]::WriteAllBytes((Join-Path $assets 'openicue-256.png'), $images[-1])
 
-# Resource script: icon id 1, which Windows uses for the exe, shortcuts and the window.
-Set-Content -Encoding ascii (Join-Path $assets 'openicue.rc') '1 ICON "openicue.ico"'
-$rc = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe" | Sort-Object FullName | Select-Object -Last 1
-if (-not $rc) { throw 'rc.exe (Windows SDK) not found' }
-Push-Location $assets
-& $rc.FullName /nologo /fo openicue.res openicue.rc
-Pop-Location
+# openicue.rc (icon id 1 and the version info) is kept by hand; recompile it.
+& (Join-Path $PSScriptRoot "build-res.ps1")
 Get-ChildItem $assets | Select-Object Name, Length

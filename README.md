@@ -85,11 +85,15 @@ openiCUE writes only to addresses `0x58`–`0x5F`, and only to sticks that pass 
 
 ## Installation
 
-> **There are no downloads yet.** openiCUE isn't code-signed, so instead of asking you to trust an unsigned exe, it's built from this source on your own PC. It takes a few minutes. Signed releases are on the [roadmap](#roadmap).
+There are two ways to get openiCUE:
 
-1. Build the installer: follow [Building from source](#building-from-source), steps 1–4.
-2. Run `target\release\openiCUE-Setup.exe` and click **Install**. Setup asks for administrator rights, because the SMBus driver needs them.
-3. Follow the stick order step, then open **openiCUE** from the Start menu.
+- **Download:** the [Releases](../../releases) page has `openiCUE-Setup.exe`, built from the tagged source by [GitHub Actions](.github/workflows/release.yml). Each release lists its SHA-256. Early releases are **unsigned pre-releases**, so Windows SmartScreen warns before running them: click **More info → Run anyway**. Signed releases will follow (see [Code signing policy](#code-signing-policy)).
+- **Build it yourself:** follow [Building from source](#building-from-source), steps 1–4, and use `target\release\openiCUE-Setup.exe`.
+
+Then:
+
+1. Run `openiCUE-Setup.exe` and click **Install**. Setup asks for administrator rights, because the SMBus driver needs them.
+2. Follow the stick order step, then open **openiCUE** from the Start menu.
 
 To uninstall, use **Settings → Apps** in Windows. This removes openiCUE, its logon task and its settings.
 
@@ -114,6 +118,20 @@ openiCUE runs with administrator rights and talks to a kernel driver, so it's bu
 - Settings live in `C:\ProgramData\openiCUE`, and the folder is checked to be writable by admins only.
 - The engine's named lock and stop event are owner-checked, so another program can't hijack them.
 - Setup is protected against DLL planting, and verifies the bundled PawnIO installer by SHA-256 and Authenticode before running it.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). *(Applied for; until it's approved, releases are unsigned pre-releases.)*
+
+- **Builds:** every release is built from a version tag by the [release workflow](.github/workflows/release.yml) on GitHub-hosted runners. Only openiCUE's own files are signed (`openicue.exe`, `openicue-engine.exe` and `openiCUE-Setup.exe`). The bundled PawnIO installer is signed by its own author and is never re-signed.
+- **Committers and reviewers:** [ShehanEk](https://github.com/ShehanEk). Changes from other contributors are reviewed before they're merged.
+- **Approvers:** [ShehanEk](https://github.com/ShehanEk) approves every signing request by hand.
+
+### Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+openiCUE has no network code. The only time anything leaves your PC is when you press **Report it** for an unsupported stick: openiCUE copies a short report to your clipboard and opens a GitHub issue form in your browser, and nothing is sent unless you paste it and submit the issue yourself. That issue is then public on GitHub, under [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 Found a security issue? Please report it privately rather than opening a public issue.
 
@@ -212,7 +230,7 @@ These need no hardware and no admin rights, except `openicue-hwtest`.
 
 ## Roadmap
 
-- [ ] Code-signed releases
+- [ ] Code-signed releases (applied to SignPath Foundation)
 - [ ] Intel chipset support
 - [ ] More Corsair memory models
 

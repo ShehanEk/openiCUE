@@ -1,0 +1,7 @@
+# The Rust version openiCUE is built and released with. rustup installs it
+# automatically, so local builds and GitHub Actions use the same compiler.
+[toolchain]
+channel = "1.99.0"
+components = ["clippy"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"

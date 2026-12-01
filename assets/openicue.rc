@@ -1,1 +1,31 @@
+// Linked into openicue.exe, openicue-engine.exe and openiCUE-Setup.exe.
+// Rebuild openicue.res after any change: scripts/build-res.ps1.
+// The version must match the crates' Cargo.toml (a test checks it).
 1 ICON "openicue.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEFLAGSMASK 0x3F
+FILEFLAGS 0
+FILEOS 0x40004
+FILETYPE 1
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "openiCUE contributors"
+            VALUE "FileDescription", "openiCUE"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "LegalCopyright", "GPL-2.0-only"
+            VALUE "ProductName", "openiCUE"
+            VALUE "ProductVersion", "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

@@ -1057,6 +1057,17 @@ mod tests {
     }
 
     #[test]
+    fn exe_version_info_matches_the_crate_version() {
+        // Signed files must carry the product version; keep the .rc in step.
+        let rc = include_str!("../../../assets/openicue.rc");
+        let version = env!("CARGO_PKG_VERSION");
+        assert!(rc.contains(&format!("VALUE \"ProductVersion\", \"{version}\"")), "update assets/openicue.rc to {version}");
+        assert!(rc.contains(&format!("VALUE \"FileVersion\", \"{version}\"")));
+        assert!(rc.contains(&format!("PRODUCTVERSION {},0", version.replace('.', ","))));
+        assert!(rc.contains("VALUE \"ProductName\", \"openiCUE\""));
+    }
+
+    #[test]
     fn names_match_the_design() {
         let names: Vec<&str> = builtins().into_iter().map(display_name).collect();
         assert_eq!(names, ["Static", "Color shift", "Color pulse", "Rainbow wave", "Color wave",

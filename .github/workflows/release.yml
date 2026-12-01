@@ -1,0 +1,125 @@
+# Builds a release from a version tag (v1.2.3) on a GitHub-hosted runner and
+# publishes openiCUE-Setup.exe on the Releases page.
+#
+# Signing through SignPath Foundation turns on once the repository has these
+# Actions settings (Settings > Secrets and variables > Actions):
+#   secret   SIGNPATH_API_TOKEN
+#   variable SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG
+# Until then, releases are published as unsigned pre-releases.
+#
+# Signing runs twice: first the window and the engine, so Setup embeds signed
+# copies; then Setup itself. The bundled PawnIO installer is already signed by
+# its author and is never re-signed.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag matches the version
+        run: |
+          $version = (Select-String -Path crates/app/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} doesn't match version $version" }
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Build the window and the engine
+        run: |
+          cargo build --release --locked -p openicue -p openicue-engine
+          New-Item -ItemType Directory -Force dist/programs | Out-Null
+          Copy-Item target/release/openicue.exe, target/release/openicue-engine.exe dist/programs/
+
+      - name: Upload the window and the engine for signing
+        if: env.SIGN == 'true'
+        id: upload-programs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-programs
+          path: dist/programs/
+
+      - name: Sign the window and the engine
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: programs
+          github-artifact-id: ${{ steps.upload-programs.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed/programs
+
+      - name: Use the signed window and engine
+        if: env.SIGN == 'true'
+        run: Copy-Item signed/programs/openicue.exe, signed/programs/openicue-engine.exe target/release/ -Force
+
+      - name: Build Setup
+        run: |
+          cargo build --release --locked -p openicue-setup --features payload
+          New-Item -ItemType Directory -Force dist/setup | Out-Null
+          Copy-Item target/release/openiCUE-Setup.exe dist/setup/
+
+      - name: Upload Setup for signing
+        if: env.SIGN == 'true'
+        id: upload-setup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-setup
+          path: dist/setup/
+
+      - name: Sign Setup
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: setup
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed/setup
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $signed = $env:SIGN -eq 'true'
+          $file = if ($signed) { 'signed/setup/openiCUE-Setup.exe' } else { 'dist/setup/openiCUE-Setup.exe' }
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash
+          $run = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          $intro = if ($signed) {
+            'Signed by SignPath Foundation. Free code signing provided by SignPath.io, certificate by SignPath Foundation.'
+          } else {
+            "**Unsigned pre-release.** Windows SmartScreen will warn before running it. If you'd rather not run an unsigned exe, build it yourself: see the README."
+          }
+          $notes = @"
+          $intro
+
+          Built from this tag by GitHub Actions: $run
+
+          SHA-256 of openiCUE-Setup.exe:
+          ``$hash``
+          "@
+          $flags = @('--title', "openiCUE ${{ github.ref_name }}", '--notes', $notes)
+          if (-not $signed) { $flags += '--prerelease' }
+          gh release create "${{ github.ref_name }}" $file @flags
