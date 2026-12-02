@@ -65,7 +65,21 @@ fn main() {
         m.families = vec![Some(Family::Pro); 3];
         m.order = StickOrder::identity(3);
         m.os = "Windows 11, build 26200".into();
+        m.chipset = "AMD (SMBus PIIX4)";
         m.unsupported = vec![(0x5B, InfoSummary { vendor: 0x1B1C, product_id: 0x0201, firmware: (0, 6, 36), protocol: 4 })];
+        m.screen = screen;
+        let path = out.join(format!("{name}.bmp"));
+        render(&painter, &m, &path);
+        println!("{}", path.display());
+    }
+    // The screens shown when the RAM can't be reached.
+    for (name, screen) in [
+        ("error-no-driver", Screen::NoDriver),
+        ("error-chipset", Screen::UnsupportedChipset),
+        ("error-driver-failed", Screen::DriverFailed),
+        ("error-no-sticks", Screen::NoSticks),
+    ] {
+        let mut m = Model::new(Settings::default());
         m.screen = screen;
         let path = out.join(format!("{name}.bmp"));
         render(&painter, &m, &path);

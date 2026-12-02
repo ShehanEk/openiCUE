@@ -1,13 +1,16 @@
-//! Talks to the PawnIO driver and its signed SMBus module.
+//! Talks to the PawnIO driver and its signed SMBus modules.
 use crate::bus::{Bus, BusError, StickAddr};
 use crate::win::wide;
+use std::arch::x86_64::__cpuid;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
-static MODULE: &[u8] = include_bytes!("../modules/SmbusPIIX4.bin");
+/// PawnIO's signed SMBus modules, both from its modules release 0.2.11.
+static PIIX4: &[u8] = include_bytes!("../modules/SmbusPIIX4.bin");
+static I801: &[u8] = include_bytes!("../modules/SmbusI801.bin");
 
 // CTL_CODE(41394, function, METHOD_BUFFERED, FILE_ANY_ACCESS), from pawnio_um.h.
 const IOCTL_LOAD_BINARY: u32 = (41394 << 16) | (0x821 << 2);
@@ -19,6 +22,12 @@ const PROTOCOL_BYTE_DATA: u64 = 2;
 const PROTOCOL_BLOCK_DATA: u64 = 5;
 const LOCK_TIMEOUT_MS: u32 = 100;
 const ERROR_LOCK_TIMEOUT: i32 = -2;
+/// What loading a module gives when this PC doesn't have its controller.
+const ERROR_NOT_SUPPORTED: i32 = 50;
+/// What `NtOpenFile` gives when the driver isn't installed or isn't running.
+const STATUS_NO_SUCH_DEVICE: i32 = 0xC000_000E_u32 as i32;
+const STATUS_OBJECT_NAME_NOT_FOUND: i32 = 0xC000_0034_u32 as i32;
+const STATUS_OBJECT_PATH_NOT_FOUND: i32 = 0xC000_003A_u32 as i32;
 
 const GENERIC_READ_WRITE: u32 = 0x8000_0000 | 0x4000_0000;
 const FILE_SHARE_ALL: u32 = 1 | 2 | 4;
@@ -48,13 +57,103 @@ extern "system" {
         io_status: *mut IoStatusBlock, share: u32, options: u32) -> i32;
 }
 
+/// The SMBus controllers openiCUE can use. Each module checks the PCI device
+/// itself and refuses to load on any other controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Controller {
+    Piix4,
+    I801,
+}
+
+impl Controller {
+    /// The controller to expect with this CPU. `None` for any other vendor.
+    fn for_cpu(vendor: &[u8; 12]) -> Option<Controller> {
+        match vendor {
+            b"AuthenticAMD" => Some(Controller::Piix4),
+            b"GenuineIntel" => Some(Controller::I801),
+            _ => None,
+        }
+    }
+
+    fn module(self) -> &'static [u8] {
+        match self {
+            Controller::Piix4 => PIIX4,
+            Controller::I801 => I801,
+        }
+    }
+
+    /// Only PIIX4 switches between ports. I801 has a single bus.
+    fn has_ports(self) -> bool {
+        self == Controller::Piix4
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Controller::Piix4 => "AMD (SMBus PIIX4)",
+            Controller::I801 => "Intel (SMBus i801)",
+        }
+    }
+}
+
+/// Why the bus couldn't be opened.
+#[derive(Debug, PartialEq, Eq)]
+pub enum OpenError {
+    /// PawnIO isn't installed or isn't running.
+    NoDriver,
+    /// No module supports this PC's CPU vendor or SMBus controller.
+    UnsupportedChipset,
+    /// Anything else, such as the bus being in use.
+    Failed(BusError),
+}
+
+/// Sorts an `NtOpenFile` failure: only "no such device" means no driver.
+fn device_error(status: i32) -> OpenError {
+    match status {
+        STATUS_NO_SUCH_DEVICE | STATUS_OBJECT_NAME_NOT_FOUND | STATUS_OBJECT_PATH_NOT_FOUND => OpenError::NoDriver,
+        other => OpenError::Failed(BusError::Os(other)),
+    }
+}
+
+/// Sorts a failure to load a module.
+fn load_error(error: BusError) -> OpenError {
+    match error {
+        BusError::Os(ERROR_NOT_SUPPORTED) => OpenError::UnsupportedChipset,
+        other => OpenError::Failed(other),
+    }
+}
+
+/// The CPU's vendor, such as `AuthenticAMD`.
+fn cpu_vendor() -> [u8; 12] {
+    let id = __cpuid(0);
+    vendor_text(id.ebx, id.ecx, id.edx)
+}
+
+/// CPUID leaf 0 spells the vendor across EBX, EDX and ECX, in that order.
+fn vendor_text(ebx: u32, ecx: u32, edx: u32) -> [u8; 12] {
+    let mut vendor = [0u8; 12];
+    vendor[..4].copy_from_slice(&ebx.to_le_bytes());
+    vendor[4..8].copy_from_slice(&edx.to_le_bytes());
+    vendor[8..].copy_from_slice(&ecx.to_le_bytes());
+    vendor
+}
+
 pub struct PawnIoBus {
+    controller: Controller,
     device: HANDLE,
     smbus_lock: HANDLE,
 }
 
 impl PawnIoBus {
-    pub fn open() -> Result<PawnIoBus, BusError> {
+    pub fn open() -> Result<PawnIoBus, OpenError> {
+        let controller = Controller::for_cpu(&cpu_vendor()).ok_or(OpenError::UnsupportedChipset)?;
+        PawnIoBus::open_controller(controller)
+    }
+
+    pub fn controller(&self) -> Controller {
+        self.controller
+    }
+
+    fn open_controller(controller: Controller) -> Result<PawnIoBus, OpenError> {
         let path: Vec<u16> = "\\Device\\PawnIO".encode_utf16().collect();
         let name = UnicodeString {
             length: (path.len() * 2) as u16,
@@ -76,7 +175,7 @@ impl PawnIoBus {
                 FILE_SHARE_ALL, FILE_SYNCHRONOUS_IO_NONALERT)
         };
         if status < 0 {
-            return Err(BusError::Os(status));
+            return Err(device_error(status));
         }
         let lock_name = wide("Global\\Access_SMBUS.HTP.Method");
         let smbus_lock = unsafe { CreateMutexW(null(), 0, lock_name.as_ptr()) };
@@ -84,18 +183,20 @@ impl PawnIoBus {
             // Read the error before CloseHandle can overwrite it.
             let error = unsafe { GetLastError() } as i32;
             unsafe { CloseHandle(device) };
-            return Err(BusError::Os(error));
+            return Err(OpenError::Failed(BusError::Os(error)));
         }
-        let mut bus = PawnIoBus { device, smbus_lock };
-        bus.load_module()?;
-        bus.with_lock(|b| b.check_port())?;
+        let mut bus = PawnIoBus { controller, device, smbus_lock };
+        bus.load_module().map_err(load_error)?;
+        // A refusal here is not a missing controller, so it stays `Failed`.
+        bus.with_lock(|b| b.check_port()).map_err(OpenError::Failed)?;
         Ok(bus)
     }
 
     fn load_module(&mut self) -> Result<(), BusError> {
+        let module = self.controller.module();
         let mut returned = 0u32;
         let ok = unsafe {
-            DeviceIoControl(self.device, IOCTL_LOAD_BINARY, MODULE.as_ptr().cast(), MODULE.len() as u32,
+            DeviceIoControl(self.device, IOCTL_LOAD_BINARY, module.as_ptr().cast(), module.len() as u32,
                 null_mut(), 0, &mut returned, null_mut())
         };
         if ok == 0 {
@@ -132,7 +233,7 @@ impl PawnIoBus {
         result
     }
 
-    /// Runs one transfer, first checking the port is still 0. Holds the lock throughout.
+    /// Runs one transfer, first checking the port is still 0 (PIIX4 only). Holds the lock throughout.
     fn transfer(&mut self, input: &[u64], output: &mut [u64]) -> Result<(), BusError> {
         self.with_lock(|b| {
             b.check_port()?;
@@ -140,8 +241,12 @@ impl PawnIoBus {
         })
     }
 
-    /// Fails unless the bus is on port 0. Call only with the lock held.
+    /// Fails unless the bus is on port 0, if the controller has ports.
+    /// Call only with the lock held.
     fn check_port(&mut self) -> Result<(), BusError> {
+        if !self.controller.has_ports() {
+            return Ok(());
+        }
         if self.current_port()? != 0 {
             return Err(BusError::UnexpectedPort);
         }
@@ -209,6 +314,40 @@ fn check_returned(returned: u32, cells: usize) -> Result<(), BusError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_missing_device_means_no_driver() {
+        for status in [0xC000_000E_u32, 0xC000_0034, 0xC000_003A] {
+            assert_eq!(device_error(status as i32), OpenError::NoDriver);
+        }
+        let denied = 0xC000_0022_u32 as i32;
+        assert_eq!(device_error(denied), OpenError::Failed(BusError::Os(denied)));
+    }
+
+    #[test]
+    fn only_not_supported_means_an_unsupported_chipset() {
+        assert_eq!(load_error(BusError::Os(50)), OpenError::UnsupportedChipset);
+        assert_eq!(load_error(BusError::Os(5)), OpenError::Failed(BusError::Os(5)));
+    }
+
+    #[test]
+    fn the_cpu_vendor_picks_the_controller() {
+        assert_eq!(Controller::for_cpu(b"AuthenticAMD"), Some(Controller::Piix4));
+        assert_eq!(Controller::for_cpu(b"GenuineIntel"), Some(Controller::I801));
+        assert_eq!(Controller::for_cpu(b"HygonGenuine"), None);
+    }
+
+    #[test]
+    fn the_cpu_vendor_is_spelled_in_register_order() {
+        assert_eq!(&vendor_text(0x756E_6547, 0x6C65_746E, 0x4965_6E69), b"GenuineIntel");
+        assert_eq!(&vendor_text(0x6874_7541, 0x444D_4163, 0x6974_6E65), b"AuthenticAMD");
+    }
+
+    #[test]
+    fn only_piix4_has_ports() {
+        assert!(Controller::Piix4.has_ports());
+        assert!(!Controller::I801.has_ports());
+    }
 
     #[test]
     fn rejects_empty_and_oversized_blocks() {

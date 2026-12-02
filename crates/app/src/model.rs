@@ -8,6 +8,10 @@ pub use openicue_core::ram::{Family, InfoSummary};
 pub enum Screen {
     App,
     NoDriver,
+    /// This PC's CPU vendor or SMBus controller isn't supported.
+    UnsupportedChipset,
+    /// PawnIO is there, but couldn't be used this time.
+    DriverFailed,
     NoSticks,
     Settings,
     /// "Which slot is lit?": the user places each stick in its slot.
@@ -174,6 +178,8 @@ pub struct Model {
     pub unsupported: Vec<(u8, InfoSummary)>,
     /// "Windows 11, build 26200", for the report.
     pub os: String,
+    /// The SMBus controller in use, for the report.
+    pub chipset: &'static str,
 }
 
 /// The preview's open and close: each row takes `DETAILS_ROW_MS`, and each
@@ -210,6 +216,7 @@ impl Model {
             details_progress: 1.0,
             unsupported: Vec::new(),
             os: String::new(),
+            chipset: "Unknown",
             screen: Screen::App,
             sticks: 0,
             settings: settings.normalized(),
@@ -310,7 +317,7 @@ impl Model {
         let mut lines = vec![
             format!("openiCUE {}", env!("CARGO_PKG_VERSION")),
             self.os.clone(),
-            "Chipset: AMD (SMBus PIIX4)".to_string(),
+            format!("Chipset: {}", self.chipset),
             format!("Supported sticks found: {}", self.sticks),
         ];
         for (addr, s) in &self.unsupported {
@@ -671,6 +678,8 @@ impl Model {
     pub fn error_title(&self) -> &'static str {
         match self.screen {
             Screen::NoDriver => "PawnIO driver not found",
+            Screen::UnsupportedChipset => "Chipset not supported",
+            Screen::DriverFailed => "Couldn't reach the RAM",
             _ => "No RAM lighting found",
         }
     }
@@ -678,6 +687,8 @@ impl Model {
     pub fn error_body(&self) -> &'static str {
         match self.screen {
             Screen::NoDriver => "openiCUE needs this driver to reach the LEDs on your RAM. Run openiCUE Setup again to restore it, then check again.",
+            Screen::UnsupportedChipset => "openiCUE doesn't support this PC's SMBus controller yet. Nothing was written to your RAM.",
+            Screen::DriverFailed => "The PawnIO driver is installed but couldn't be used. Close iCUE or other RGB apps, then check again.",
             _ => "No supported lighting controller answered, and nothing was written to your RAM. Close iCUE or other RGB apps, then check again.",
         }
     }
@@ -953,6 +964,7 @@ mod tests {
         let mut m = Model::new(Settings::default());
         m.sticks = 3;
         m.os = "Windows 11, build 26200".into();
+        m.chipset = "Intel (SMBus i801)";
         m.unsupported = vec![(0x5B, InfoSummary { vendor: 0x1B1C, product_id: 0x0201, firmware: (0, 6, 36), protocol: 4 })];
         m
     }
@@ -961,7 +973,7 @@ mod tests {
     fn report_matches_the_design_and_has_no_serial() {
         let m = with_unsupported();
         let expected = format!(
-            "openiCUE {}\nWindows 11, build 26200\nChipset: AMD (SMBus PIIX4)\nSupported sticks found: 3\n\n\
+            "openiCUE {}\nWindows 11, build 26200\nChipset: Intel (SMBus i801)\nSupported sticks found: 3\n\n\
              Unsupported stick at 0x5B\n  Vendor     0x1B1C (Corsair)\n  Product    0x0201\n  Firmware   0.6.36\n  Protocol   4",
             env!("CARGO_PKG_VERSION")
         );
@@ -1178,6 +1190,11 @@ mod tests {
         let mut m = model(Effect::Static);
         m.screen = Screen::NoDriver;
         assert_eq!(m.error_title(), "PawnIO driver not found");
+        m.screen = Screen::UnsupportedChipset;
+        assert_eq!(m.error_title(), "Chipset not supported");
+        assert!(!m.error_body().contains("Setup"), "reinstalling the driver can't help");
+        m.screen = Screen::DriverFailed;
+        assert_eq!(m.error_title(), "Couldn't reach the RAM");
         m.screen = Screen::NoSticks;
         assert_eq!(m.error_title(), "No RAM lighting found");
         assert!(m.error_body().starts_with("No supported lighting controller answered"));
