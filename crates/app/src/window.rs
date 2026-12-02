@@ -69,10 +69,13 @@ impl App {
         self.hardware = None;
         match actions::startup() {
             Startup::NoDriver => self.model.screen = Screen::NoDriver,
+            Startup::UnsupportedChipset => self.model.screen = Screen::UnsupportedChipset,
+            Startup::DriverFailed => self.model.screen = Screen::DriverFailed,
             Startup::NoSticks => self.model.screen = Screen::NoSticks,
             Startup::Ready(hardware, found) => {
                 let count = found.families.len();
                 self.model.screen = Screen::App;
+                self.model.chipset = hardware.bus.controller().label();
                 self.model.sticks = count;
                 self.model.families = found.families;
                 self.model.unsupported = found.unsupported;

@@ -164,3 +164,15 @@ A friend's AMD Ryzen PC has a mixed kit. openiCUE 0.1 found only 2 of 4 sticks.
 - **Built-in effect:** Rainbow wave on `0x58` worked. Static with the default colour (`2F9BFF`) showed the expected light blue.
 - **Setup with RS support:** the friend installed the new Setup. It found all 4 sticks, and the app's Rainbow wave and red Static worked on all of them: "all working ok" (user report, 2026-11-14).
 - **Also seen:** HWiNFO was running and reading the RAM temperatures. Detection still found all 4 sticks.
+
+## 2026-11-29: Intel Z790
+
+An Intel PC (MSI PRO Z790-P WIFI DDR4, i5-13600K, SMBus `8086:7A23`) with 2 x Vengeance RGB Pro SL. openiCUE 0.1 said "PawnIO driver not found", because `SmbusPIIX4` refuses to load on Intel (`Os(50)`).
+
+- **Module:** `SmbusI801.bin` from PawnIO.Modules 0.2.11 (SHA-256 `a0f7d066e7efda28c0e754c1f52dbd8dc280d388ba8575b514a80cb67490530c`), the release our `SmbusPIIX4.bin` comes from. The CPU vendor picks which one loads.
+- **`detect` and `info`:** found `0x59` and `0x5B`, both product `0x0301`, protocol 4.
+- **`one 59`:** turned one stick red. Each commit's silence matched AMD (answer on the 12th status read).
+- **`sync rainbow-wave`:** 0 failed writes in 30 s, and it looked right.
+- **Every effect:** all 13 worked from the window in short tests (user report, 2026-12-01). The engine used 1.40 MB and 7.0% of one core, as the 3.4 ms model predicts.
+- **Also seen:** MSI Mystic Light was running throughout and didn't interfere.
+- **Not tested yet:** long runs, stick order, restore at logon, sleep and Setup on Intel, and AMD again after this change.

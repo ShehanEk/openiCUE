@@ -175,7 +175,7 @@ impl Painter {
         c.line(g, MUTED, 1.2, &[(cx + 5.5, cy - 5.5), (cx - 5.5, cy + 5.5)]);
 
         match model.screen {
-            Screen::NoDriver | Screen::NoSticks => {
+            Screen::NoDriver | Screen::UnsupportedChipset | Screen::DriverFailed | Screen::NoSticks => {
                 self.text(g, model.error_title(), Font::Big, l.error_title.unwrap(), FG, Align::Center);
                 if let Some(body) = l.error_body {
                     self.wrapped(g, model.error_body(), Font::ErrorBody, body, MUTED, Align::Center);

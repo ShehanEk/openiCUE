@@ -1,7 +1,8 @@
 use openicue_core::bus::{Bus, BusError, StickAddr};
 use openicue_core::effects::{Effect, Rgb, Settings, ALL_EFFECTS};
 use openicue_core::order::StickOrder;
-use openicue_core::{pawnio::PawnIoBus, ram, system};
+use openicue_core::pawnio::{OpenError, PawnIoBus};
+use openicue_core::{ram, system};
 use std::process::exit;
 
 /// NTSTATUS STATUS_ACCESS_DENIED, as `NtOpenFile` returns it.
@@ -38,13 +39,18 @@ fn main() {
     }
     let mut bus = PawnIoBus::open().unwrap_or_else(|error| {
         match error {
-            BusError::Os(STATUS_ACCESS_DENIED) => {
+            OpenError::Failed(BusError::Os(STATUS_ACCESS_DENIED)) => {
                 eprintln!("PawnIO refused access. Run this from an admin terminal.")
             }
-            other => eprintln!("Could not open PawnIO: {other:?}. Is PawnIO installed?"),
+            OpenError::NoDriver => eprintln!("PawnIO isn't installed or isn't running."),
+            OpenError::UnsupportedChipset => {
+                eprintln!("This PC's SMBus controller isn't supported.")
+            }
+            OpenError::Failed(error) => eprintln!("PawnIO couldn't be used: {error:?}"),
         }
         exit(1);
     });
+    println!("Controller: {}", bus.controller().label());
     match command {
         Command::Detect => detect(&mut bus),
         Command::Info => info(&mut bus),
