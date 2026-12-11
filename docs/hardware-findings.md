@@ -182,4 +182,5 @@ An Intel PC (MSI PRO Z790-P WIFI DDR4, i5-13600K, SMBus `8086:7A23`) with 2 x Ve
 The Intel PC above (MSI PRO Z790-P WIFI DDR4, 2 x Vengeance RGB Pro SL), which uses S3 sleep.
 
 - **Option on, synced built-in effect:** the RAM went dark when the PC slept, and the effect came back on wake (user report, 2026-12-11).
-- **Not tested yet:** sleep on AMD, and long runs.
+- **AMD (Gigabyte B550, 4 x Vengeance RGB Pro):** with the option on, the RAM went dark on sleep and the effect came back on wake; with it off, the RAM stayed lit and the effect was still running after wake (user report, 2026-12-12, on the PR build).
+- **Not tested yet:** long runs, and PCs that use Modern Standby instead of S3, where Windows may not send the sleep notice.
