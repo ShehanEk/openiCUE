@@ -176,3 +176,10 @@ An Intel PC (MSI PRO Z790-P WIFI DDR4, i5-13600K, SMBus `8086:7A23`) with 2 x Ve
 - **Every effect:** all 13 worked from the window in short tests (user report, 2026-12-01). The engine used 1.40 MB and 7.0% of one core, as the 3.4 ms model predicts.
 - **Also seen:** MSI Mystic Light was running throughout and didn't interfere.
 - **Not tested yet:** long runs, stick order, restore at logon, sleep and Setup on Intel, and AMD again after this change.
+
+## 2026-12-11: Lights off during sleep
+
+The Intel PC above (MSI PRO Z790-P WIFI DDR4, 2 x Vengeance RGB Pro SL), which uses S3 sleep.
+
+- **Option on, synced built-in effect:** the RAM went dark when the PC slept, and the effect came back on wake (user report, 2026-12-11).
+- **Not tested yet:** sleep on AMD, and long runs.

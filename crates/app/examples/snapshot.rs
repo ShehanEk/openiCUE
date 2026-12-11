@@ -72,6 +72,24 @@ fn main() {
         render(&painter, &m, &path);
         println!("{}", path.display());
     }
+    // Settings, with the sleep checkbox off, on, and greyed out while a
+    // built-in effect runs on the RAM by itself.
+    for (name, running, sleep_off) in [
+        ("settings-sleep-off", true, false),
+        ("settings-sleep-on", true, true),
+        ("settings-sleep-unavailable", false, true),
+    ] {
+        let mut m = Model::new(Settings::default());
+        m.sticks = 4;
+        m.families = vec![Some(Family::Pro); 4];
+        m.order = StickOrder::identity(4);
+        m.saved_in_software = running;
+        m.sleep_off = sleep_off;
+        m.open_settings();
+        let path = out.join(format!("{name}.bmp"));
+        render(&painter, &m, &path);
+        println!("{}", path.display());
+    }
     // The screens shown when the RAM can't be reached.
     for (name, screen) in [
         ("error-no-driver", Screen::NoDriver),

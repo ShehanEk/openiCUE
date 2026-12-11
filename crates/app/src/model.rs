@@ -45,6 +45,9 @@ fn url_encode(text: &str) -> String {
 pub const SETTINGS_TITLE: &str = "Settings";
 pub const ORDER_TITLE: &str = "Stick order";
 pub const ORDER_NOTE: &str = "The order effects move through when openiCUE draws them, such as Chase, Sequential and synced effects.";
+pub const SLEEP_TITLE: &str = "Turn off lights during sleep";
+pub const SLEEP_NOTE: &str = "Your RAM goes dark while the PC sleeps, and the effect carries on when it wakes.";
+pub const SLEEP_NOTE_UNAVAILABLE: &str = "Works while openiCUE draws the effect: custom effects, or built-in effects with Keep sticks in sync on.";
 
 /// A stick's color in the order views: `hsl(200 + 40 * stick, 90%, 58%)`.
 pub fn stick_color(stick: usize) -> Rgb {
@@ -180,6 +183,12 @@ pub struct Model {
     pub os: String,
     /// The SMBus controller in use, for the report.
     pub chipset: &'static str,
+    /// "Turn off lights during sleep", as saved. It only acts while the
+    /// engine draws the effect, since nothing else runs to notice sleep.
+    pub sleep_off: bool,
+    /// Whether the applied (saved) effect is one the engine draws, whether or
+    /// not the engine happens to be running right now.
+    pub saved_in_software: bool,
 }
 
 /// The preview's open and close: each row takes `DETAILS_ROW_MS`, and each
@@ -217,6 +226,8 @@ impl Model {
             unsupported: Vec::new(),
             os: String::new(),
             chipset: "Unknown",
+            sleep_off: false,
+            saved_in_software: false,
             screen: Screen::App,
             sticks: 0,
             settings: settings.normalized(),
@@ -651,6 +662,27 @@ impl Model {
 
     pub fn apply_label(&self) -> &'static str {
         if self.settings.runs_in_software() && self.is_running_selected() { "Update" } else { "Apply" }
+    }
+
+    /// The sleep checkbox applies when the applied effect is one the engine
+    /// draws. A built-in effect the RAM runs by itself leaves nothing to
+    /// notice sleep. It follows the saved effect, not whether the engine is
+    /// running this moment, so it isn't greyed out just because it was stopped.
+    pub fn sleep_available(&self) -> bool {
+        self.saved_in_software
+    }
+
+    pub fn sleep_note(&self) -> &'static str {
+        if self.sleep_available() { SLEEP_NOTE } else { SLEEP_NOTE_UNAVAILABLE }
+    }
+
+    /// Flips the choice if it applies now. Returns the new value to save.
+    pub fn toggle_sleep_off(&mut self) -> Option<bool> {
+        if !self.sleep_available() {
+            return None;
+        }
+        self.sleep_off = !self.sleep_off;
+        Some(self.sleep_off)
     }
 
     pub fn show_stop(&self) -> bool {
@@ -1104,6 +1136,27 @@ mod tests {
         m.screen = Screen::NoSticks;
         m.open_settings();
         assert_eq!(m.screen, Screen::NoSticks, "only from the app screen");
+    }
+
+    #[test]
+    fn sleep_checkbox_works_only_while_the_engine_draws() {
+        let mut m = model(Effect::ColorWave);
+        assert!(!m.sleep_available());
+        assert_eq!(m.sleep_note(), SLEEP_NOTE_UNAVAILABLE);
+        assert_eq!(m.toggle_sleep_off(), None, "greyed out: a click changes nothing");
+        assert!(!m.sleep_off);
+
+        m.saved_in_software = true;
+        assert!(m.running.is_none());
+        assert!(m.sleep_available(), "follows the saved effect, even with no engine running now");
+        assert_eq!(m.sleep_note(), SLEEP_NOTE);
+        assert_eq!(m.toggle_sleep_off(), Some(true));
+        assert_eq!(m.toggle_sleep_off(), Some(false));
+        assert_eq!(m.toggle_sleep_off(), Some(true));
+
+        m.saved_in_software = false;
+        assert!(m.sleep_off, "the choice is kept while it doesn't apply");
+        assert_eq!(m.toggle_sleep_off(), None);
     }
 
     #[test]

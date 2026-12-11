@@ -73,6 +73,8 @@ pub enum Target {
     Settings,
     /// "‹ Back", in the Settings screen's title bar.
     Back,
+    /// The "Turn off lights during sleep" row on the Settings screen.
+    SleepOff,
     /// "Change", which opens the stick-order picker.
     ChangeOrder,
     /// A RAM slot in the picker, from 0 on the left.
@@ -155,6 +157,9 @@ pub struct Layout {
     pub row_title: Option<Rect>,
     /// The note under "Stick order", wrapped.
     pub row_note: Option<Rect>,
+    /// The sleep row's title and note, under the stick order row.
+    pub sleep_title: Option<Rect>,
+    pub sleep_note: Option<Rect>,
     /// 1 px lines above and below the Settings row.
     pub lines: Vec<Rect>,
     /// The saved order's small slots, left to right.
@@ -215,6 +220,8 @@ pub fn layout(model: &Model, measure: &dyn Fn(&str, Font) -> f32) -> Layout {
         body: None,
         row_title: None,
         row_note: None,
+        sleep_title: None,
+        sleep_note: None,
         lines: Vec::new(),
         order_slots: Vec::new(),
         notice: None,
@@ -448,8 +455,10 @@ fn lines(text: &str, font: Font, width: f32, measure: &dyn Fn(&str, Font) -> f32
     (measure(text, font) / width).ceil().clamp(1.0, 3.0)
 }
 
-/// "‹ Back", "Settings", then one row: "Stick order", its note and the saved
-/// order as small slots, with "Change" on the right, between two lines.
+/// "‹ Back", "Settings", then two rows between lines: "Stick order", its note
+/// and the saved order as small slots, with "Change" on the right; then
+/// "Turn off lights during sleep" and its note, with a checkbox on the right.
+/// The whole sleep row is the checkbox's hit area.
 /// "Report an unsupported stick": the heading, why, the report as sent, the
 /// privacy note, then the footer note with Copy report and Open GitHub issue.
 fn report_screen(mut out: Layout, model: &Model, measure: &dyn Fn(&str, Font) -> f32) -> Layout {
@@ -509,9 +518,23 @@ fn settings_screen(mut out: Layout, model: &Model, measure: &dyn Fn(&str, Font) 
     let middle = (top.y + 1.0 + bottom.y) / 2.0;
     let rect = Rect { x: CONTENT_RIGHT - change_w, y: middle - PILL_H / 2.0, w: change_w, h: PILL_H };
     out.buttons.push(Button { rect, target: Target::ChangeOrder });
-    out.lines = vec![top, bottom];
+
+    let mut y = bottom.y + 1.0 + 16.0;
+    let sleep_text_w = CONTENT_RIGHT - CHECKBOX_W - 24.0 - SIDE;
+    out.sleep_title = Some(Rect { x: SIDE, y, w: sleep_text_w, h: 20.0 });
+    y += 20.0 + 4.0;
+    let h = 18.0 * lines(model.sleep_note(), Font::Small, sleep_text_w, measure);
+    out.sleep_note = Some(Rect { x: SIDE, y, w: sleep_text_w, h });
+    y += h + 16.0;
+    let last = Rect { y, ..top };
+    let row = Rect { x: SIDE, y: bottom.y + 1.0, w: CONTENT_RIGHT - SIDE, h: last.y - bottom.y - 1.0 };
+    out.buttons.push(Button { rect: row, target: Target::SleepOff });
+    out.lines = vec![top, bottom, last];
     out
 }
+
+/// A checkbox's 15 px box with 8 px padding each side.
+pub const CHECKBOX_W: f32 = 8.0 + 15.0 + 8.0;
 
 /// "Which slot is lit?": progress, heading and body at the top, one button
 /// per slot centred below, and Cancel, or Start over and Save, at the bottom.
@@ -880,12 +903,19 @@ mod tests {
         for wide in [7.0, 14.0] {
             let m = settings_screen(&[0, 2, 1, 3]);
             let l = layout(&m, &|t: &str, _: Font| t.chars().count() as f32 * wide);
-            assert_eq!(targets(&l), vec![Target::Close, Target::Back, Target::ChangeOrder]);
+            assert_eq!(targets(&l), vec![Target::Close, Target::Back, Target::ChangeOrder, Target::SleepOff]);
             assert_fits_and_apart(&l);
             let back = button(&l, Target::Back);
             assert!(back.y == 0.0 && back.x < 40.0);
             assert!(!is_drag_area(&l, back.x + 1.0, 10.0));
-            let [top, bottom] = l.lines[..] else { panic!("two row lines") };
+            let [top, bottom, last] = l.lines[..] else { panic!("three row lines") };
+            let sleep = button(&l, Target::SleepOff);
+            assert!(sleep.y > bottom.y && sleep.y + sleep.h <= last.y, "the sleep row sits between its lines");
+            assert_eq!((sleep.x, sleep.right()), (SIDE, CONTENT_RIGHT), "the whole row toggles it");
+            let (title, note) = (l.sleep_title.unwrap(), l.sleep_note.unwrap());
+            assert!(title.y > bottom.y && note.y > title.y && note.y + note.h < last.y);
+            assert!(title.right() <= CONTENT_RIGHT - CHECKBOX_W, "text stays clear of the box");
+            assert!(last.y + 1.0 <= HEIGHT);
             let change = button(&l, Target::ChangeOrder);
             assert!(change.right() == CONTENT_RIGHT && change.y > top.y && change.y + change.h < bottom.y);
             assert_eq!(l.order_slots.len(), 4);

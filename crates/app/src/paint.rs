@@ -390,6 +390,13 @@ impl Painter {
         if let Some(r) = l.row_note {
             self.wrapped(g, model::ORDER_NOTE, Font::Small, r, MUTED, Align::Near);
         }
+        if let Some(r) = l.sleep_title {
+            let color = if model.sleep_available() { FG } else { MUTED };
+            self.text(g, model::SLEEP_TITLE, Font::Body, r, color, Align::Near);
+        }
+        if let Some(r) = l.sleep_note {
+            self.wrapped(g, model.sleep_note(), Font::Small, r, MUTED, Align::Near);
+        }
         for (r, (number, color)) in l.order_slots.iter().zip(model.order_slots()) {
             let inner = self.slot_body(g, *r, 4.0, PILL);
             self.slot_bar(g, inner, 4.0, 3.0, argb(color, 0xFF), PILL);
@@ -445,18 +452,26 @@ impl Painter {
 
     /// A 15 px box, ticked when `on`, then its label.
     fn checkbox(&self, g: Graphics, r: Rect, label: &str, on: bool) {
+        let bx = self.check_box(g, r.x + 8.0, r.y + r.h / 2.0, on, true);
+        let text = Rect { x: bx.right() + 8.0, y: r.y, w: r.right() - bx.right() - 8.0, h: r.h };
+        self.text(g, label, Font::Body, text, PILL_TEXT, Align::Near);
+    }
+
+    /// Just the box, its left edge at `x` and centred on `mid_y`. Greyed out
+    /// when not `enabled`. Returns the box.
+    fn check_box(&self, g: Graphics, x: f32, mid_y: f32, on: bool, enabled: bool) -> Rect {
         let c = &self.canvas;
-        let bx = Rect { x: r.x + 8.0, y: r.y + r.h / 2.0 - 7.5, w: 15.0, h: 15.0 };
+        let bx = Rect { x, y: mid_y - 7.5, w: 15.0, h: 15.0 };
+        let (fill, edge) = if enabled { (FG, PILL_TEXT) } else { (MUTED, SWATCH_EDGE) };
         if on {
-            c.rounded(g, bx, 3.0, FG);
+            c.rounded(g, bx, 3.0, fill);
             c.line(g, BG, 1.6, &[(bx.x + 3.5, bx.y + 7.5), (bx.x + 6.5, bx.y + 10.5), (bx.x + 11.5, bx.y + 4.5)]);
         } else {
-            c.rounded(g, bx, 3.0, PILL_TEXT);
+            c.rounded(g, bx, 3.0, edge);
             let hole = Rect { x: bx.x + 1.0, y: bx.y + 1.0, w: 13.0, h: 13.0 };
             c.rounded(g, hole, 2.0, BG);
         }
-        let text = Rect { x: bx.right() + 8.0, y: r.y, w: r.right() - bx.right() - 8.0, h: r.h };
-        self.text(g, label, Font::Body, text, PILL_TEXT, Align::Near);
+        bx
     }
 
     fn button(&self, g: Graphics, model: &Model, r: Rect, target: Target) {
@@ -516,6 +531,11 @@ impl Painter {
             }
             Target::Random => self.checkbox(g, r, "Random", s.random),
             Target::Sync => self.checkbox(g, r, "Keep sticks in sync", s.synced),
+            Target::SleepOff => {
+                // The row is the hit area; the box sits at its right edge.
+                let x = r.right() - layout::CHECKBOX_W + 8.0;
+                self.check_box(g, x, r.y + r.h / 2.0, model.sleep_off, model.sleep_available());
+            }
             Target::Speed(v) => {
                 if s.speed == v { c.rounded(g, r, 20.0, FG); }
                 self.text(g, model::speed_name(v), Font::Segment, r, if s.speed == v { BG } else { PILL_TEXT }, Align::Center);

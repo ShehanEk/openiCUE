@@ -13,6 +13,8 @@
 //! - 8: a direct write failed several times in a row while animating
 //! - 9: couldn't create the engine lock (usually not run as admin)
 #![windows_subsystem = "windows"]
+mod power;
+
 use openicue_core::bus::Bus;
 use openicue_core::effects::{Rgb, Settings};
 use openicue_core::pawnio::PawnIoBus;
@@ -28,6 +30,9 @@ const FRAME_MS: u32 = 100;
 const ANIMATION_PERIOD_SECONDS: f64 = 86_400.0;
 /// A stick may fail this many direct writes in a row before the engine gives up.
 const MAX_FAILED_WRITES: u32 = 3;
+/// After the PC wakes, failed writes don't count for this long, while the RAM
+/// and the SMBus come back.
+const WAKE_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -70,6 +75,8 @@ fn run(restore: bool) -> i32 {
     if settings.runs_in_software() {
         // The user's slot order if it matches the sticks found, else address order.
         let order = StickOrder::or_identity(system::load_order(), found.len());
+        // Without it the engine still draws; it just can't react to sleep.
+        let _power = power::register();
         animate(&mut bus, &found, &order, &settings, &stop)
     } else {
         // Try every stick, even after one fails.
@@ -79,10 +86,22 @@ fn run(restore: bool) -> i32 {
     }
 }
 
-/// Counts one stick's failed writes in a row. Returns true when it's time to give up.
-fn note_write(failures_in_a_row: &mut u32, ok: bool) -> bool {
-    *failures_in_a_row = if ok { 0 } else { *failures_in_a_row + 1 };
+/// Counts one stick's failed writes in a row. Returns true when it's time to
+/// give up. Just after a wake (`grace`), failures don't count.
+fn note_write(failures_in_a_row: &mut u32, ok: bool, grace: bool) -> bool {
+    *failures_in_a_row = if ok || grace { 0 } else { *failures_in_a_row + 1 };
     *failures_in_a_row >= MAX_FAILED_WRITES
+}
+
+/// Sets every stick black for sleep, trying each twice. Direct writes only,
+/// so nothing is saved to the sticks.
+fn go_dark(bus: &mut dyn Bus, found: &[StickInfo]) {
+    let black = [Rgb(0, 0, 0); LED_COUNT];
+    for stick in found {
+        if ram::write_direct(bus, stick, &black).is_err() {
+            let _ = ram::write_direct(bus, stick, &black);
+        }
+    }
 }
 
 /// Draws custom effects, and built-ins kept in sync, from one clock.
@@ -97,7 +116,29 @@ fn animate(bus: &mut dyn Bus, found: &[StickInfo], order: &StickOrder, settings:
     // The colors each stick last accepted. A stick whose colors haven't
     // changed is skipped, since every write costs CPU time.
     let mut shown: Vec<Option<[Rgb; LED_COUNT]>> = vec![None; found.len()];
+    let mut grace_until: Option<std::time::Instant> = None;
     loop {
+        match power::next() {
+            power::Power::Awake => {}
+            power::Power::GoDark => {
+                go_dark(bus, found);
+                power::dark();
+                continue;
+            }
+            power::Power::Dark => {
+                if stop.wait_ms(FRAME_MS) {
+                    return 0;
+                }
+                continue;
+            }
+            power::Power::Woke => {
+                // The sticks may show black or anything else now, so redraw all.
+                shown.iter_mut().for_each(|s| *s = None);
+                failures.iter_mut().for_each(|f| *f = 0);
+                grace_until = Some(std::time::Instant::now() + WAKE_GRACE);
+            }
+        }
+        let grace = grace_until.is_some_and(|until| std::time::Instant::now() < until);
         let frame_start = std::time::Instant::now();
         let seconds = (start.elapsed().as_secs_f64() % ANIMATION_PERIOD_SECONDS) as f32;
         let frame = frames::render(settings, seconds);
@@ -108,7 +149,7 @@ fn animate(bus: &mut dyn Bus, found: &[StickInfo], order: &StickOrder, settings:
             }
             let ok = ram::write_direct(bus, &found[stick], leds).is_ok();
             shown[stick] = ok.then_some(*leds);
-            if note_write(&mut failures[stick], ok) {
+            if note_write(&mut failures[stick], ok, grace) {
                 return 8;
             }
         }
@@ -135,9 +176,19 @@ mod tests {
     #[test]
     fn gives_up_after_three_failed_writes_in_a_row() {
         let mut count = 0;
-        assert!(!note_write(&mut count, false));
-        assert!(!note_write(&mut count, false));
-        assert!(note_write(&mut count, false));
+        assert!(!note_write(&mut count, false, false));
+        assert!(!note_write(&mut count, false, false));
+        assert!(note_write(&mut count, false, false));
+    }
+
+    #[test]
+    fn failures_just_after_a_wake_never_count() {
+        let mut count = 0;
+        for _ in 0..20 {
+            assert!(!note_write(&mut count, false, true));
+        }
+        assert_eq!(count, 0);
+        assert!(!note_write(&mut count, false, false), "counting starts again after the grace");
     }
 
     #[test]
@@ -160,11 +211,11 @@ mod tests {
     #[test]
     fn a_success_resets_the_count() {
         let mut count = 0;
-        assert!(!note_write(&mut count, false));
-        assert!(!note_write(&mut count, false));
-        assert!(!note_write(&mut count, true));
+        assert!(!note_write(&mut count, false, false));
+        assert!(!note_write(&mut count, false, false));
+        assert!(!note_write(&mut count, true, false));
         assert_eq!(count, 0);
-        assert!(!note_write(&mut count, false));
-        assert!(!note_write(&mut count, false));
+        assert!(!note_write(&mut count, false, false));
+        assert!(!note_write(&mut count, false, false));
     }
 }

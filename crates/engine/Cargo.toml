@@ -6,3 +6,8 @@ license = "GPL-2.0-only"
 
 [dependencies]
 openicue-core = { path = "../core" }
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_System_Power",
+  "Win32_UI_WindowsAndMessaging",
+] }
