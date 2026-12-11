@@ -71,13 +71,14 @@ Vendor RGB suites are large, always running, and want an account. openiCUE does 
 |---|---|---|
 | AMD, Gigabyte B550, Windows 11 | 4 × Vengeance RGB Pro | ✅ Every effect, sync, stick order, restore at logon, installer and uninstaller |
 | AMD Ryzen, Windows 11 | 2 × Vengeance RGB RS + 2 × Vengeance RGB Pro SL (mixed kit) | ✅ All 4 sticks detected, every effect works |
+| Intel, MSI Z790, Windows 11 | 2 × Vengeance RGB Pro SL | ✅ Both sticks detected, every effect works |
 
 ### Chipsets
 
 | | Status |
 |---|---|
 | AMD (SMBus PIIX4), e.g. B550 | ✅ Tested |
-| Intel | ❌ Not yet supported |
+| Intel (SMBus i801), e.g. Z790 | 🚧 Partly tested |
 
 Have a different kit? openiCUE's **Report it** button sends us what we need; see [Contributing](#contributing).
 
@@ -201,14 +202,15 @@ Either way:
 - **Admin rights:** the window always asks for them, because the RAM is reached through a kernel driver.
 - **Close it before rebuilding:** Windows locks a running program's file.
 
-### The two binaries in this repository
+### The three binaries in this repository
 
-Everything openiCUE runs is built from this source, except two files from the [PawnIO](https://github.com/namazso/PawnIO) project, which openiCUE can't build itself:
+Everything openiCUE runs is built from this source, except three files from the [PawnIO](https://github.com/namazso/PawnIO) project, which openiCUE can't build itself:
 
 | File | What it is |
 |---|---|
 | `crates/setup/payload/PawnIO_setup.exe` | The official, unmodified PawnIO 2.2.0 installer, signed by its author. Setup checks its SHA-256 and signature before running it. |
-| `crates/core/modules/SmbusPIIX4.bin` | PawnIO's SMBus module, which PawnIO itself verifies before loading it. |
+| `crates/core/modules/SmbusPIIX4.bin` | PawnIO's SMBus module for AMD, which PawnIO itself verifies before loading it. |
+| `crates/core/modules/SmbusI801.bin` | PawnIO's SMBus module for Intel, verified the same way. |
 
 To check the installer yourself, both commands should match:
 
@@ -250,7 +252,7 @@ These need no hardware and no admin rights, except `openicue-hwtest`.
 ## Roadmap
 
 - [ ] Code-signed releases (applied to SignPath Foundation)
-- [ ] Intel chipset support
+- [ ] Full Intel testing
 - [ ] More Corsair memory models
 
 See [`docs/roadmap.md`](docs/roadmap.md) for status and design decisions.

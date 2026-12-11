@@ -1,7 +1,7 @@
 //! Calls that reach the hardware or the engine. The window logic stays in `model`.
 use openicue_core::control;
 use openicue_core::effects::Settings;
-use openicue_core::pawnio::PawnIoBus;
+use openicue_core::pawnio::{OpenError, PawnIoBus};
 use openicue_core::ram;
 use openicue_core::system;
 use std::time::Duration;
@@ -15,6 +15,8 @@ pub struct Hardware {
 
 pub enum Startup {
     NoDriver,
+    UnsupportedChipset,
+    DriverFailed,
     NoSticks,
     Ready(Hardware, Found),
 }
@@ -33,7 +35,12 @@ pub struct Found {
 /// the block to read, but changes no lighting, and an engine's direct writes
 /// use a different register, so it's safe while an engine animates.
 pub fn startup() -> Startup {
-    let Ok(mut bus) = PawnIoBus::open() else { return Startup::NoDriver };
+    let mut bus = match PawnIoBus::open() {
+        Ok(bus) => bus,
+        Err(OpenError::NoDriver) => return Startup::NoDriver,
+        Err(OpenError::UnsupportedChipset) => return Startup::UnsupportedChipset,
+        Err(OpenError::Failed(_)) => return Startup::DriverFailed,
+    };
     let mut found = Found { families: Vec::new(), unsupported: Vec::new() };
     for addr in ram::detect(&mut bus) {
         match ram::read_info_block(&mut bus, addr) {
