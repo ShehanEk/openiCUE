@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "openicue"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "openicue-core",
  "openicue-gdi",
@@ -13,35 +13,35 @@ dependencies = [
 
 [[package]]
 name = "openicue-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-sys",
 ]
 
 [[package]]
 name = "openicue-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "openicue-core",
 ]
 
 [[package]]
 name = "openicue-gdi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "windows-sys",
 ]
 
 [[package]]
 name = "openicue-hwtest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "openicue-core",
 ]
 
 [[package]]
 name = "openicue-setup"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "openicue-core",
  "openicue-gdi",
