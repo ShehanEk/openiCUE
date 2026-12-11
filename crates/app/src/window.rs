@@ -100,6 +100,7 @@ fn sync_running(hwnd: HWND) {
         a.last_sample = None;
     }
     a.model.running = running;
+    a.model.saved_in_software = saved.runs_in_software();
     // SAFETY: plain calls on our own window.
     unsafe {
         if running.is_some() {
@@ -262,6 +263,18 @@ fn cancel_arrange(hwnd: HWND) {
     finish(hwnd, result, "");
 }
 
+/// Flips "Turn off lights during sleep" and saves it at once. A running
+/// engine reads the file when the PC goes to sleep, so it needs no restart.
+fn toggle_sleep_off(hwnd: HWND) {
+    let Some(a) = app(hwnd) else { return };
+    let Some(on) = a.model.toggle_sleep_off() else { return };
+    a.model.message.clear();
+    if system::save_sleep_off(on).is_err() {
+        a.model.sleep_off = !on;
+        a.model.message = "Couldn't save that setting. Try again.".to_string();
+    }
+}
+
 /// Saves the order, then puts the lights back. If saving fails, the picker
 /// stays open with its claim, so the user can try again or cancel.
 fn save_order(hwnd: HWND) {
@@ -328,6 +341,7 @@ fn click(hwnd: HWND, target: Target) {
             return;
         }
         Target::ChangeOrder => change_order(hwnd),
+        Target::SleepOff => toggle_sleep_off(hwnd),
         Target::Slot(slot) => pick_slot(hwnd, slot),
         Target::StartOver => start_over(hwnd),
         Target::SaveOrder => save_order(hwnd),
@@ -620,6 +634,7 @@ pub fn run() -> i32 {
 
         let mut model = Model::new(system::load_settings());
         model.costs = system::load_costs();
+        model.sleep_off = system::load_sleep_off();
         let app = Box::new(App {
             model,
             hardware: None,

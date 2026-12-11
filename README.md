@@ -51,6 +51,7 @@ Vendor RGB suites are large, always running, and want an account. openiCUE does 
 - **Resource cost shown up front:** every effect shows its memory and CPU cost before you apply it.
 - **Stick details:** click the preview to see each slot's model, LED count and position, with a smooth animation.
 - **Mixed kits:** Pro, Pro SL and RS sticks work together, and effects line up across 6-LED and 10-LED sticks.
+- **Lights off during sleep:** an option under **Settings**. It works while openiCUE draws the effect: custom effects, or built-in effects kept in sync.
 - **Stick order:** Setup lights each stick in turn so you can tell openiCUE which slot is which. Change it later under **Settings → Stick order**.
 - **Custom dark installer:** installs, upgrades and uninstalls cleanly, including the driver.
 

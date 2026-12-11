@@ -323,6 +323,21 @@ pub fn save_order(stick_order: &StickOrder) -> Result<(), u32> {
     std::fs::write(path, order::serialize(stick_order)).map_err(os_error)
 }
 
+/// Whether the user turned on "Turn off lights during sleep". Off when there
+/// is no file or it can't be trusted.
+pub fn load_sleep_off() -> bool {
+    let read = || -> Option<bool> {
+        let path = secure_data_dir().ok()?.join("sleep.txt");
+        config::parse_sleep_off(&read_limited(std::fs::File::open(path).ok()?)?)
+    };
+    read().unwrap_or(false)
+}
+
+pub fn save_sleep_off(on: bool) -> Result<(), u32> {
+    let path = secure_data_dir()?.join("sleep.txt");
+    std::fs::write(path, config::serialize_sleep_off(on)).map_err(os_error)
+}
+
 pub struct StopEvent {
     handle: HANDLE,
     existed: bool,

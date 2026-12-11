@@ -101,9 +101,29 @@ pub fn serialize(settings: &Settings) -> String {
     )
 }
 
+/// The "Turn off lights during sleep" choice, kept apart from the effect so
+/// changing it never rewrites the effect. `None` for anything but the exact file.
+pub fn parse_sleep_off(text: &str) -> Option<bool> {
+    parse_flag(text.strip_prefix("off_during_sleep=")?.strip_suffix('\n')?)
+}
+
+pub fn serialize_sleep_off(on: bool) -> String {
+    format!("off_during_sleep={}\n", on as u8)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sleep_choice_round_trips_and_rejects_anything_else() {
+        for on in [false, true] {
+            assert_eq!(parse_sleep_off(&serialize_sleep_off(on)), Some(on));
+        }
+        for bad in ["", "off_during_sleep=1", "off_during_sleep=2\n", "off_during_sleep=1\nextra\n", "sleep=1\n", " off_during_sleep=1\n"] {
+            assert_eq!(parse_sleep_off(bad), None, "accepted {bad:?}");
+        }
+    }
 
     fn valid() -> String {
         serialize(&Settings::default())
